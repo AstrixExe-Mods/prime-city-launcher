@@ -1,47 +1,62 @@
-// Copyright 2022-2023 Marlon "Eiss" Lorram. All rights reserved.
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
 
-// Internal
-import 'package:artplay_launcher/entities/server.dart';
-import 'package:artplay_launcher/repository/server_repository.dart';
+ // Copyright 2022-2023 Marlon "Eiss" Lorram. All rights reserved.
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
 
-// Packages
-import 'package:logging/logging.dart';
-import 'package:samp_query/samp_query.dart';
+ import 'package:artplay_launcher/entities/server.dart';
+ import 'package:artplay_launcher/repository/server_repository.dart';
 
-/// A [ServerService] for handling fetches server information.
-class ServerService {
-  final log = Logger('ServerService');
-  final ServerRepository _serverRepository;
-  final SAMPQuery _sampQuery;
+ import 'package:logging/logging.dart';
+ import 'package:samp_query/samp_query.dart';
 
-  ServerService(this._serverRepository) : _sampQuery = SAMPQuery();
+ class ServerService {
+   final log = Logger('ServerService');
+   final ServerRepository _serverRepository;
+   final SAMPQuery _sampQuery;
 
-  /// Fetches information for a specific server.
-  /// Returns a `Future` that completes with a [ServerInfo] if the server information was fetched successfully.
-  /// Returns `null` if there was an error fetching the server information.
-  Future<ServerInfo?> _fetchServerInfo(Server server) async {
-    try {
-      final info = await _sampQuery.send(server);
-      return ServerInfo.fromInfo(info!);
-    } catch (e) {
-      log.severe('Failed to fetch server info', e);
-      return null;
-    }
-  }
+   ServerService(this._serverRepository)
+       : _sampQuery = SAMPQuery();
 
-  /// Fetches information for all servers.
-  /// Returns a `Future` that completes with a list of [ServerInfo].
-  Future<List<ServerInfo>> fetchServersInfo() async {
-    var serverInfoFetches = _serverRepository
-        .fetchServers()
-        .map((server) => _fetchServerInfo(server))
-        .toList();
+   Future<ServerInfo?> _fetchServerInfo(Server server) async {
+     try {
+       final info = await _sampQuery.send(server);
 
-    var results = await Future.wait(serverInfoFetches);
-    var serverInfos = results.whereType<ServerInfo>().toList();
+       if (info == null) {
+         log.warning('No response from server: ${server.address}');
+         return null;
+       }
 
-    return serverInfos;
-  }
-}
+       return ServerInfo.fromInfo(info);
+     } catch (error, stackTrace) {
+       log.warning(
+         'Failed to query ${server.address}',
+         error,
+         stackTrace,
+       );
+       return null;
+     }
+   }
+
+   Future<List<ServerInfo>> fetchServersInfo() async {
+     try {
+       final servers = await _serverRepository.fetchServers();
+
+       if (servers.isEmpty) {
+         return [];
+       }
+
+       final results = await Future.wait(
+         servers.map(_fetchServerInfo),
+       );
+
+       return results.whereType<ServerInfo>().toList();
+     } catch (error, stackTrace) {
+       log.severe(
+         'Failed to fetch server list',
+         error,
+         stackTrace,
+       );
+       rethrow;
+     }
+   }
+ }
