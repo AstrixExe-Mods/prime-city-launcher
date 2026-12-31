@@ -1,85 +1,67 @@
-// Copyright 2022-2023 Marlon "Eiss" Lorram. All rights reserved.
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
 
-// Internal
-import 'package:artplay_launcher/bloc/bloc.dart';
-import 'package:artplay_launcher/services/server_service.dart';
-import 'package:artplay_launcher/state/server_state_event.dart';
+ // Copyright 2022-2023 Marlon "Eiss" Lorram. All rights reserved.
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
 
-// Packages
-import 'package:logging/logging.dart';
-import 'package:rxdart/rxdart.dart';
+ import 'package:artplay_launcher/bloc/bloc.dart';
+ import 'package:artplay_launcher/services/server_service.dart';
+ import 'package:artplay_launcher/state/server_state_event.dart';
 
-/// This Bloc provides server information.
-///
-/// It listens for server load events and updates the server state accordingly.
-class ServerBloc extends Bloc {
-  final log = Logger('ServerBloc');
-  final ServerService _serverService;
+ import 'package:logging/logging.dart';
+ import 'package:rxdart/rxdart.dart';
 
-  /// Subject to manage the state of the server.
-  final _serverState = BehaviorSubject<ServerState>(sync: true);
+ class ServerBloc extends Bloc {
+   final log = Logger('ServerBloc');
+   final ServerService _serverService;
 
-  /// Subject to manage server load events.
-  final _serverEvent = PublishSubject<ServerEvent>();
+   final _serverState = BehaviorSubject<ServerState>(sync: true);
+   final _serverEvent = PublishSubject<ServerEvent>();
 
-  ServerBloc(
-    this._serverService,
-  ) {
-    _init();
-  }
+   ServerBloc(this._serverService) {
+     _handleServersEvents();
+   }
 
-  void _init() {
-    /// Listen to servers load events
-    _handleServersEvents();
-  }
+   void _handleServersEvents() {
+     _serverEvent.listen((ServerEvent event) {
+       if (event is LoadServersEvent) {
+         _fetchServersInfo();
+       } else if (event is RefreshServersEvent) {
+         _refreshServers();
+       }
+     });
+   }
 
-  /// Handles server load events.
-  /// Depending on the event type, it either fetches server info
-  /// or refreshes the servers.
-  void _handleServersEvents() {
-    _serverEvent.listen((ServerEvent event) {
-      if (event is LoadServersEvent) {
-        _fetchServersInfo();
-      } else if (event is RefreshServersEvent) {
-        _refreshServers();
-      }
-    });
-  }
+   void _refreshServers() {
+     _fetchServersInfo();
+   }
 
-  /// Refreshes the servers by re-fetching the server info.
-  void _refreshServers() {
-    _fetchServersInfo();
-  }
+   Future<void> _fetchServersInfo() async {
+     _serverState.add(ServerLoadInProgress());
 
-  /// Fetches server info.
-  /// Updates the server state based on the fetched info.
-  void _fetchServersInfo() async {
-    _serverState.add(ServerLoadInProgress());
+     try {
+       final serverInfos = await _serverService.fetchServersInfo();
 
-    try {
-      var serverInfos = await _serverService.fetchServersInfo();
-      if (serverInfos.isEmpty) {
-        _serverState.add(ServerInitial());
-      } else {
-        _serverState.add(ServerLoadSuccess(serverInfos: serverInfos));
-      }
-    } catch (_) {
-      _serverState.add(ServerLoadFailure());
-    }
-  }
+       if (serverInfos.isEmpty) {
+         _serverState.add(ServerInitial());
+       } else {
+         _serverState.add(
+           ServerLoadSuccess(serverInfos: serverInfos),
+         );
+       }
+     } catch (error, stackTrace) {
+       log.severe('Failed to fetch server information', error, stackTrace);
+       _serverState.add(ServerLoadFailure());
+     }
+   }
 
-  @override
-  void dispose() {
-    _serverState.close();
+   Stream<ServerState> get stateStream => _serverState.stream;
 
-    super.dispose();
-  }
+   void Function(ServerEvent) get loadServers => _serverEvent.sink.add;
 
-  /// Stream containing the current state of the server load.
-  Stream<ServerState> get stateStream => _serverState.stream;
-
-  /// Function to load servers. Adds a server state to the state subject.
-  void Function(ServerEvent) get loadServers => _serverEvent.sink.add;
-}
+   @override
+   void dispose() {
+     _serverEvent.close();
+     _serverState.close();
+     super.dispose();
+   }
+ }
