@@ -78,8 +78,8 @@ class ArtplayLauncherAppState extends State<ArtplayLauncherApp> {
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        title: 'Artplay: launcher',
-        home: const Root(title: 'Artplay: launcher'),
+        title: 'PrimeCity Online: RolePlay',
+        home: const Root(title: 'PrimeCity Online: RolePlay'),
         theme: CustomTheme.createTheme,
       ),
     );
